@@ -493,6 +493,7 @@ fn tool_output(output: &Value) -> Value {
 const READ_KINDS: &[&str] = &[
     "agent.switched",
     "llm.request",
+    "usage.record",
     "turn.ended",
     "prompt.completed",
     "context.append_message",
@@ -523,6 +524,9 @@ pub(crate) struct Reader {
     previous: Option<String>,
     /// The model the step being read asked, and who served it.
     model: Option<(String, Option<String>)>,
+    /// Whether the log names its model calls' models in `llm.request` lines, which only logs
+    /// from before Kimi Code 2.8 have.
+    requested: bool,
     /// Whether the session's own rows have been read.
     meta_done: bool,
     /// The title last read, so a title row is only read again when the title changes.
@@ -541,6 +545,7 @@ impl Reader {
             rows_at: Vec::new(),
             previous: None,
             model: None,
+            requested: false,
             meta_done: false,
             title: None,
             turn_ended: false,
@@ -595,7 +600,21 @@ impl Reader {
                 None
             }
             "llm.request" => {
+                self.requested = true;
                 self.model = line.model.map(|model| (model, line.provider));
+                None
+            }
+            // Kimi Code 2.8 writes no `llm.request`. Its `usage.record`, written as each model
+            // call returns and before the step's parts, names the model by its alias in the
+            // user's config (`<provider>/<model>`). The `llm.request` of an older log, where
+            // there is one, names the model and its API as the provider served them.
+            "usage.record" => {
+                if let Some(alias) = line.model.filter(|_| !self.requested) {
+                    self.model = Some(match alias.split_once('/') {
+                        Some((provider, model)) => (model.to_owned(), Some(provider.to_owned())),
+                        None => (alias, None),
+                    });
+                }
                 None
             }
             "turn.ended" | "prompt.completed" => {
@@ -1117,6 +1136,36 @@ mod tests {
         let titles: Vec<_> = rows.iter().filter_map(|r| r.title.clone()).collect();
         assert_eq!(titles, [TitleChange::new(TitleSource::Agent, "explore")]);
         assert_eq!(rows.last().unwrap().parent, rows[0].id);
+    }
+
+    /// Kimi Code 2.8 writes no `llm.request`: a step's model is the alias its `usage.record`
+    /// names, `<provider>/<model>` as the user's config has it.
+    #[rstest]
+    #[case::aliased(
+        "zsxq-router-anthropic/claude-opus-5-5",
+        "claude-opus-5-5",
+        Some("zsxq-router-anthropic")
+    )]
+    #[case::bare("kimi-k3", "kimi-k3", None)]
+    fn a_log_without_requests_takes_the_model_from_its_usage(
+        #[case] alias: &str,
+        #[case] model: &str,
+        #[case] provider: Option<&str>,
+    ) {
+        let lines = [
+            serde_json::json!({"type": "usage.record", "model": alias, "time": 1}),
+            serde_json::json!({"type": "context.append_loop_event", "time": 2, "event": {
+                "type": "content.part", "uuid": "p1", "turnId": "0", "step": 1, "stepUuid": "s1",
+                "part": {"type": "text", "text": "hi"}}}),
+        ];
+        let mut reader = Reader::new(SessionId::from("s".to_owned()), KimiState::default());
+        let rows: Vec<_> = lines
+            .iter()
+            .flat_map(|line| reader.read(line.to_string().as_bytes()).unwrap())
+            .collect();
+        let reply = rows.iter().find(|r| r.id.as_deref() == Some("p1")).unwrap();
+        assert_eq!(reply.model.as_deref(), Some(model));
+        assert_eq!(reply.provider.as_deref(), provider);
     }
 
     #[rstest]
