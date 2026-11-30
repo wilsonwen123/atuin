@@ -57,8 +57,14 @@ const AGENTS_DIR: &str = "agents";
 /// The agent the user talks to: its log is the session's own.
 pub(crate) const MAIN_AGENT: &str = "main";
 
-/// The prefix of the directory of each session.
-const SESSION_PREFIX: &str = "session_";
+/// The prefixes of a session's directory: `session_` for one Kimi Code started, `ses_` for one
+/// `kimi import-sessions` brought in from Claude Code or Codex.
+const SESSION_PREFIXES: &[&str] = &["session_", "ses_"];
+
+/// Whether `name` is the directory name of a session.
+fn is_session_dir(name: &str) -> bool {
+    resume::is_plain_name(name) && SESSION_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+}
 
 #[derive(Debug, Clone, TypedBuilder)]
 pub struct KimiSessions {
@@ -119,8 +125,7 @@ fn watched_log(root: &Path, path: &Path) -> Option<(String, String)> {
         return None;
     };
     let ok = !workspace.is_empty()
-        && session.starts_with(SESSION_PREFIX)
-        && resume::is_plain_name(session)
+        && is_session_dir(session)
         && *agents == AGENTS_DIR
         && resume::is_plain_name(agent)
         && *file == TRANSCRIPT_FILE;
@@ -154,7 +159,7 @@ fn scan(root: &Path, pool: &BlockingPool) -> Vec<Result<KimiSession, RuntimeErro
             let Some(name) = session.file_name().to_str().map(str::to_owned) else {
                 continue;
             };
-            if !name.starts_with(SESSION_PREFIX) {
+            if !is_session_dir(&name) {
                 continue;
             }
             let agents = session.path().joined(AGENTS_DIR);
@@ -1168,6 +1173,41 @@ mod tests {
         assert_eq!(reply.provider.as_deref(), provider);
     }
 
+    /// A pasted or tool-returned image keeps what it was, never its bytes or where Kimi Code keeps
+    /// them; a log from before 2026-11's message twins (`agent.message.appended`) makes no row of
+    /// them.
+    #[rstest]
+    fn media_is_kept_as_its_kind_and_message_twins_are_skipped() {
+        let lines = [
+            serde_json::json!({"type": "context.append_message", "time": 1, "message": {
+            "role": "user", "id": "m1", "origin": {"kind": "user"}, "content": [
+                {"type": "text", "text": "look"},
+                {"type": "image_url", "imageUrl": {"url": "data:image/png;base64,iVBORw0KGgo"}},
+            ]}}),
+            serde_json::json!({"type": "agent.message.appended", "time": 2, "kind": "event",
+                "message": {"message": {"role": "user", "content": [{"type": "text", "text": "look"}]}}}),
+            serde_json::json!({"type": "context.append_loop_event", "time": 3, "event": {
+                "type": "tool.result", "parentUuid": "c1", "toolCallId": "t1", "result": {"output": [
+                    {"type": "image_url", "imageUrl": {"url": "blobref:image/png;abc"}}]}}}),
+        ];
+        let mut reader = Reader::new(SessionId::from("s".to_owned()), KimiState::default());
+        let rows: Vec<_> = lines
+            .iter()
+            .flat_map(|line| reader.read(line.to_string().as_bytes()).unwrap())
+            .filter(|r| r.role != Some(Role::Other("session".to_owned())))
+            .collect();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        let marker = serde_json::json!({"type": "image_url"});
+        assert_eq!(rows[0].content, vec![
+            Content::Text("look".into()),
+            Content::Other(marker.clone())
+        ]);
+        let Some(Content::ToolResult(result)) = rows[1].content.first() else {
+            unreachable!()
+        };
+        assert_eq!(result.output, serde_json::json!([marker]));
+    }
+
     #[rstest]
     #[case::main(ID, Some(("wd_calc", ID, "main")))]
     #[case::sub("x/agent-2", Some(("w", "x", "agent-2")))]
@@ -1181,6 +1221,7 @@ mod tests {
     #[case::main("wd/session_1/agents/main/wire.jsonl", Some(("session_1", "main")))]
     #[case::sub("wd/session_1/agents/agent-3/wire.jsonl", Some(("session_1", "agent-3")))]
     #[case::task_output("wd/session_1/agents/main/tasks/x/wire.jsonl", None)]
+    #[case::imported("wd/ses_8fca/agents/main/wire.jsonl", Some(("ses_8fca", "main")))]
     #[case::not_a_session("wd/other/agents/main/wire.jsonl", None)]
     #[case::other_file("wd/session_1/agents/main/state.json", None)]
     fn watches_only_agent_logs(#[case] relative: &str, #[case] want: Option<(&str, &str)>) {

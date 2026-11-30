@@ -336,6 +336,30 @@ async fn a_remote_session_is_planned_as_a_restore(dirs: Dirs) {
     assert!(machine.written.lock().is_empty(), "planning never writes");
 }
 
+/// Kimi Code resumes a session only from the directory it was created in, so one whose directory
+/// is gone says so, rather than running `kimi` somewhere else for it to refuse.
+#[rstest]
+#[tokio::test]
+async fn a_kimi_session_whose_directory_is_gone_says_so(dirs: Dirs) {
+    let id = "session_5c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+    let machine = FakeMachine {
+        found: HashMap::from([(id.to_owned(), PathBuf::from("/k/agents/main/wire.jsonl"))]),
+        ..FakeMachine::default()
+    };
+    let resumer = resumer(&dirs, &machine);
+
+    let gone = row(HarnessKind::Kimi, id, Path::new("/gone/proj"), false);
+    let err = resumer.plan(&gone).await.unwrap_err();
+    assert_eq!(err, NotResumable::Harness(ResumeError::CwdMissing(Some("/gone/proj".into()))));
+
+    let here = row(HarnessKind::Kimi, id, &dirs.elsewhere, false);
+    let plan = resumer.plan(&here).await.unwrap().plan;
+    assert_eq!(
+        (plan.program.as_str(), plan.cwd.as_deref()),
+        ("kimi", Some(dirs.elsewhere.as_path()))
+    );
+}
+
 /// This host's session whose transcript is gone is restored too, into its own directory.
 #[rstest]
 #[tokio::test]

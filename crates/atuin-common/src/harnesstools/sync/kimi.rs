@@ -63,14 +63,16 @@ impl SessionSync for Kimi {
     }
 
     /// Whether a Kimi Code process holds the session's lock: `<home>/locks/sessions/<id>.lock`,
-    /// naming the process and the host it runs on. A lock whose process is gone is stale, as Kimi
-    /// Code leaves it behind when it exits without closing the session.
+    /// naming the process and the host it runs on. Kimi Code leaves the lock behind when it exits
+    /// without closing the session, so a lock is stale, as Kimi Code itself takes it, once its
+    /// process is gone or it was written before this machine last booted.
     async fn is_live(&self, id: &str, _cwd: Option<&Path>) -> Liveness {
         let (locks, id) = (lock_dir(), id.to_owned());
         blocking_liveness(move || {
             let session = id.split_once('/').map_or(id.as_str(), |(session, _)| session);
             let host = gethostname().unwrap_or_default();
-            lock_holder(&locks.join(format!("{session}.lock")), &host, &Processes::here())
+            let booted = sysinfo::System::boot_time();
+            lock_holder(&locks.join(format!("{session}.lock")), &host, booted, &Processes::here())
         })
         .await
     }
@@ -102,9 +104,11 @@ fn gethostname() -> Option<String> {
     sysinfo::System::host_name()
 }
 
-/// Who holds the lock at `lock`, written on host `host`. A lock that is not there is no holder;
-/// one that can't be read, or that another host wrote (a home shared over the network), may be.
-pub(super) fn lock_holder(lock: &Path, host: &str, procs: &Processes) -> Liveness {
+/// Who holds the lock at `lock`, on host `host`, which booted `booted` seconds after the Unix
+/// epoch. A lock that is not there is no holder, and neither is one written before the boot, whose
+/// process id may since be another process's. One that can't be read, or that another host wrote
+/// (a home shared over the network), may be.
+pub(super) fn lock_holder(lock: &Path, host: &str, booted: u64, procs: &Processes) -> Liveness {
     let bytes = match std::fs::read(lock) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Liveness::NotLive,
@@ -118,6 +122,10 @@ pub(super) fn lock_holder(lock: &Path, host: &str, procs: &Processes) -> Livenes
     };
     if record["hostname"].as_str().is_some_and(|written| !written.is_empty() && written != host) {
         return Liveness::Unknown;
+    }
+    // `startedAt` is in milliseconds.
+    if record["startedAt"].as_u64().is_some_and(|ms| ms / 1000 < booted) {
+        return Liveness::NotLive;
     }
     match procs.running(pid) {
         Ok(Some(_)) => Liveness::Live { pid: Some(pid) },
@@ -146,8 +154,16 @@ mod tests {
         )
     }
 
+    /// This machine booted 1000 s after the epoch; a lock's `startedAt` is in milliseconds.
+    const BOOTED: u64 = 1000;
+
     #[rstest]
     #[case::held(r#"{"pid": 7, "hostname": "here"}"#, Liveness::Live { pid: Some(7) })]
+    #[case::held_since_boot(r#"{"pid": 7, "hostname": "here", "startedAt": 1000500}"#, Liveness::Live { pid: Some(7) })]
+    #[case::before_boot(
+        r#"{"pid": 7, "hostname": "here", "startedAt": 999000}"#,
+        Liveness::NotLive
+    )]
     #[case::stale(r#"{"pid": 8, "hostname": "here"}"#, Liveness::NotLive)]
     #[case::another_host(r#"{"pid": 7, "hostname": "there"}"#, Liveness::Unknown)]
     #[case::no_pid(r#"{"hostname": "here"}"#, Liveness::Unknown)]
@@ -156,13 +172,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("session_1.lock");
         std::fs::write(&path, lock).unwrap();
-        assert_eq!(lock_holder(&path, "here", &table(&[7])), want);
+        assert_eq!(lock_holder(&path, "here", BOOTED, &table(&[7])), want);
     }
 
     #[rstest]
     fn no_lock_is_no_holder() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("session_1.lock");
-        assert_eq!(lock_holder(&path, "here", &table(&[7])), Liveness::NotLive);
+        assert_eq!(lock_holder(&path, "here", BOOTED, &table(&[7])), Liveness::NotLive);
     }
 }

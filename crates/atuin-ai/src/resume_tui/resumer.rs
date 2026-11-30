@@ -26,6 +26,7 @@ use atuin_common::harnesstools::continuation::{self, Flattened};
 use atuin_common::harnesstools::rehydrate::{
     ForkOf, RehydrateError, RehydrateMessage, RehydrateSession, Rehydrated,
 };
+use atuin_common::harnesstools::resume::CwdRequirement;
 pub use atuin_common::harnesstools::resume::{ResumeError, ResumePlan, ResumeTarget, quote};
 use atuin_common::harnesstools::sync::{
     AppendOptions, AppendOutcome, Liveness, LocalTip, ReplaceOutcome, SessionSync as _, SyncError,
@@ -670,7 +671,7 @@ impl HarnessResumer {
             target = target.with_cwd(cwd);
         }
         // The harness decides first (a subagent is never resumable, whatever is on disk).
-        harness.resume_plan(&target)?;
+        let required = harness.resume_plan(&target)?.cwd_requirement == CwdRequirement::Required;
         // Amp keeps its threads on its servers: there is no copy here to catch up or restore.
         if let AnyHarness::Amp(_) = harness {
             target.cwd = Some(resolve_cwd(session.cwd.as_deref(), &self.context).cwd);
@@ -682,8 +683,10 @@ impl HarnessResumer {
         let resume = match self.machine.locate(harness, id).await {
             Some(native) => {
                 // A session restored here before (another host's, or this host's whose directory
-                // is gone too): resume where it was restored to.
-                if !session.cwd.as_deref().is_some_and(Path::is_dir) {
+                // is gone too): resume where it was restored to. A harness that resumes a session
+                // only from its own directory (Kimi Code) keeps it, so that the plan says the
+                // directory is gone rather than running the harness where it refuses to resume.
+                if !required && !session.cwd.as_deref().is_some_and(Path::is_dir) {
                     target.cwd = Some(resolve_cwd(session.cwd.as_deref(), &self.context).cwd);
                 }
                 // Where this copy works, as it records; else where the session works here,

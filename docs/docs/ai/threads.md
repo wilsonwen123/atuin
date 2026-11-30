@@ -146,9 +146,12 @@ Code doesn't document its logs, so a newer Kimi Code may change what Atuin can
 read.
 
 `atuin resume` reopens a session with `kimi -S <id>`, in the directory the
-session worked in, since Kimi Code resumes a session only from there. A
-session open in Kimi Code holds a lock in `locks/sessions/` of Kimi Code's
-home, so Atuin knows which sessions are open.
+session worked in, since Kimi Code resumes a session only from there. When
+that directory is gone, such as a deleted worktree, Atuin says so instead of
+starting Kimi Code, and the session can still be continued in another agent.
+A session open in Kimi Code holds a lock in `locks/sessions/` of Kimi Code's
+home, so Atuin knows which sessions are open. Sessions that `kimi
+import-sessions` brought in from Claude Code or Codex are captured too.
 
 Kimi Code checks the sessions it loads against state that Atuin doesn't write,
 such as its session index. So Atuin never writes Kimi Code sessions. A Kimi

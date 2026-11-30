@@ -70,6 +70,13 @@ impl Harness for Kimi {
     /// `kimi -S <id>`. Kimi Code refuses to resume a session from any directory but the one it
     /// was created in.
     fn resume_plan(&self, target: &ResumeTarget) -> Result<ResumePlan, ResumeError> {
+        // A subagent is captured as a session of its own (`<session>/<agent>`), but Kimi Code only
+        // resumes the session that spawned it.
+        if target.id.contains('/') {
+            return Err(ResumeError::NotResumable(
+                "a Kimi Code subagent cannot be resumed on its own; resume its parent session",
+            ));
+        }
         let args = ["-S".to_owned(), target.id.clone()];
         Ok(resume::plan(target, CwdRequirement::Required, self.program(), args))
     }
@@ -110,6 +117,12 @@ mod tests {
         assert_eq!(plan.args, ["-S", id]);
         assert_eq!(plan.cwd.as_deref(), Some(dir.path()));
         assert_eq!(plan.cwd_requirement, CwdRequirement::Required);
+    }
+
+    #[rstest]
+    fn a_subagent_is_not_resumed_on_its_own() {
+        let target = ResumeTarget::new("session_1/agent-3").with_cwd("/work");
+        assert!(matches!(Kimi.resume_plan(&target), Err(ResumeError::NotResumable(_))));
     }
 
     #[rstest]
