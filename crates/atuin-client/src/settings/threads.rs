@@ -93,6 +93,9 @@ pub struct AiSessionResume {
     /// The command that resumes a Hermes thread.
     pub hermes: Option<String>,
     pub vibe: Option<String>,
+    /// The command that resumes a Kimi Code thread.
+    #[serde(alias = "kimi-code", alias = "kimi_code")]
+    pub kimi: Option<String>,
 }
 
 impl AiSessionResume {
@@ -112,6 +115,7 @@ impl AiSessionResume {
             HarnessKind::Kiro => self.kiro.as_deref(),
             HarnessKind::Hermes => self.hermes.as_deref(),
             HarnessKind::Vibe => self.vibe.as_deref(),
+            HarnessKind::Kimi => self.kimi.as_deref(),
             HarnessKind::Unknown => None,
         }
     }

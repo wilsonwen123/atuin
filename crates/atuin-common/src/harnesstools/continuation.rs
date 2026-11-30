@@ -485,6 +485,7 @@ impl Rows<'_> {
             | AnyHarness::Copilot(_)
             | AnyHarness::Grok(_)
             | AnyHarness::Hermes(_)
+            | AnyHarness::Kimi(_)
             | AnyHarness::Vibe(_) => {
                 let content = text.into_iter().chain(calls.into_iter().map(Content::ToolUse));
                 self.push(at, Role::Assistant, content.collect(), calling);
@@ -818,9 +819,10 @@ impl Ids {
     }
 
     /// A new session's id: a UUID (Claude Code's and Copilot's random, Codex's, Grok Build's and
-    /// Pi's time-ordered), a Kiro `sess_<uuid>`, an opencode `ses_` id, which sort newest first,
-    /// or Hermes's own for a session it starts, `YYYYMMDD_HHMMSS_<6 hex>`. Hermes's time is
-    /// local; atuin's is UTC, and only the shape matters.
+    /// Pi's time-ordered), a Kiro `sess_<uuid>`, a Kimi Code `session_<uuid>`, an opencode `ses_`
+    /// id, which sort newest first, or Hermes's own for a session it starts,
+    /// `YYYYMMDD_HHMMSS_<6 hex>`. Hermes's time is local; atuin's is UTC, and only the shape
+    /// matters.
     fn session(&self) -> String {
         match self.target {
             AnyHarness::Hermes(_) => {
@@ -831,6 +833,7 @@ impl Ids {
             | AnyHarness::ClaudeCode(_)
             | AnyHarness::Copilot(_)
             | AnyHarness::Vibe(_) => Uuid::new_v4().to_string(),
+            AnyHarness::Kimi(_) => format!("session_{}", Uuid::new_v4()),
             AnyHarness::Kiro(_) => format!("sess_{}", Uuid::new_v4()),
             AnyHarness::Codex(_) | AnyHarness::Grok(_) | AnyHarness::Pi(_) => {
                 Uuid::now_v7().to_string()
@@ -855,6 +858,7 @@ impl Ids {
                 | AnyHarness::ClaudeCode(_)
                 | AnyHarness::Copilot(_)
                 | AnyHarness::Grok(_)
+                | AnyHarness::Kimi(_)
                 | AnyHarness::Kiro(_)
                 | AnyHarness::Vibe(_) => Uuid::new_v4().to_string(),
                 AnyHarness::Codex(_) => format!("syn-{}", Uuid::new_v4().as_simple()),

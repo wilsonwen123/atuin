@@ -882,6 +882,17 @@ async fn a_fork_is_a_new_session_of_its_own_harness(dirs: Dirs) {
     assert!(!without.can_fork(&session));
 }
 
+/// Atuin writes no Amp or Kimi Code sessions, so neither is offered a fork.
+#[rstest]
+#[case::amp(HarnessKind::Amp)]
+#[case::kimi(HarnessKind::Kimi)]
+fn a_harness_atuin_writes_no_sessions_of_forks_none(dirs: Dirs, #[case] harness: HarnessKind) {
+    let machine = FakeMachine::default();
+    let resumer = resumer(&dirs, &machine);
+    let session = row(harness, "abc-123", &dirs.elsewhere, true);
+    assert!(!resumer.can_fork(&session));
+}
+
 /// pi names a fork's parent by its file: an original that isn't here is restored first, and the
 /// fork names where it was written; one that is here is named where it is.
 #[rstest]

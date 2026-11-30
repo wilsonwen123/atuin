@@ -33,6 +33,7 @@ pub const KNOWN_AGENTS: &[&str] = &[
     "copilot",
     "grok",
     "hermes",
+    "kimi",
     "kiro",
     "omp",
     "opencode",

@@ -43,6 +43,7 @@ impl Caller<'_> {
             "claude-code" => Some(HarnessKind::ClaudeCode),
             "codex-mcp-client" => Some(HarnessKind::Codex),
             "grok" | "grok-cli" | "grok-build" => Some(HarnessKind::Grok),
+            "kimi-code" => Some(HarnessKind::Kimi),
             "opencode" => Some(HarnessKind::Opencode),
             _ => None,
         }
@@ -50,10 +51,10 @@ impl Caller<'_> {
 
     /// The caller's session, if it can be identified.
     ///
-    /// Claude Code exports `CLAUDE_CODE_SESSION_ID` to MCP servers; it is only trusted when the
-    /// client says it is Claude Code, because other harnesses (opencode) pass their whole
-    /// environment through, so an agent launched from inside a Claude Code session would inherit
-    /// that session's id. Other harnesses pass no id at all (Codex scrubs the environment), so
+    /// Claude Code exports `CLAUDE_CODE_SESSION_ID` to MCP servers, and Kimi Code
+    /// `KIMI_CODE_SESSION_ID`. Each is only trusted when the client says it is that harness,
+    /// because other harnesses (opencode) pass their whole environment through, so an agent
+    /// launched from inside a Claude Code session would inherit that session's id. Other harnesses pass no id at all (Codex scrubs the environment), so
     /// fall back to the one session of the caller's harness, in the server's directory, that
     /// started after the server did. When that is ambiguous (parallel agents in one directory)
     /// nothing is hidden: showing the caller its own session wastes a call, hiding someone else's
@@ -88,6 +89,7 @@ impl Caller<'_> {
         let var = match harness {
             HarnessKind::ClaudeCode => "CLAUDE_CODE_SESSION_ID",
             HarnessKind::Grok => "GROK_SESSION_ID",
+            HarnessKind::Kimi => "KIMI_CODE_SESSION_ID",
             _ => return None,
         };
         let id = env::var(var).ok().filter(|id| !id.is_empty())?;
@@ -227,6 +229,7 @@ mod tests {
     #[case::claude("claude-code", Some(HarnessKind::ClaudeCode))]
     #[case::codex("codex-mcp-client", Some(HarnessKind::Codex))]
     #[case::grok("grok-cli", Some(HarnessKind::Grok))]
+    #[case::kimi("kimi-code", Some(HarnessKind::Kimi))]
     #[case::opencode("opencode", Some(HarnessKind::Opencode))]
     #[case::cursor("cursor-vscode", None)]
     fn maps_client_names_to_harnesses(#[case] name: &str, #[case] want: Option<HarnessKind>) {

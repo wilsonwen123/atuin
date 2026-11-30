@@ -15,6 +15,7 @@ pub mod fork;
 pub mod grok;
 pub mod hermes;
 mod json_hooks;
+pub mod kimi;
 pub mod kiro;
 pub mod mcp;
 pub mod note;
@@ -33,6 +34,7 @@ use codex::Codex;
 use copilot::Copilot;
 use grok::Grok;
 use hermes::Hermes;
+use kimi::Kimi;
 use kiro::Kiro;
 use mcp::{InstallMcp, InstallMcpError};
 use opencode::Opencode;
@@ -160,6 +162,7 @@ pub enum AnyHarness {
     Copilot(Copilot),
     Grok(Grok),
     Hermes(Hermes),
+    Kimi(Kimi),
     Kiro(Kiro),
     Opencode(Opencode),
     Pi(Pi),
@@ -273,6 +276,7 @@ impl AnyHarness {
             Self::Copilot(Copilot),
             Self::Grok(Grok),
             Self::Hermes(Hermes),
+            Self::Kimi(Kimi),
             Self::Kiro(Kiro),
             Self::Opencode(Opencode),
             Self::Pi(Pi::PI),

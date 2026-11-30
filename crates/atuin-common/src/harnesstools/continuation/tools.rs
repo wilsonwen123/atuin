@@ -542,7 +542,7 @@ impl Canonical {
 /// The key a file tool of `target` names its file by.
 const fn path_key(target: AnyHarness) -> &'static str {
     match target {
-        AnyHarness::ClaudeCode(_) | AnyHarness::Grok(_) => "file_path",
+        AnyHarness::ClaudeCode(_) | AnyHarness::Grok(_) | AnyHarness::Kimi(_) => "file_path",
         AnyHarness::Opencode(_) => "filePath",
         AnyHarness::Amp(_)
         | AnyHarness::Codex(_)
@@ -639,7 +639,7 @@ fn native(target: AnyHarness, name: &str) -> bool {
             "process_manage",
             "todo_list",
         ],
-        AnyHarness::Amp(_) | AnyHarness::ClaudeCode(_) => &[
+        AnyHarness::Amp(_) | AnyHarness::ClaudeCode(_) | AnyHarness::Kimi(_) => &[
             "bash",
             "read",
             "write",

@@ -281,6 +281,8 @@ mod tests {
     #[case::codex("codex", HarnessKind::Codex)]
     #[case::opencode("opencode", HarnessKind::Opencode)]
     #[case::pi("pi", HarnessKind::Pi)]
+    #[case::kimi("kimi", HarnessKind::Kimi)]
+    #[case::kimi_code("kimi-code", HarnessKind::Kimi)]
     fn parses_each_harness(#[case] name: &str, #[case] expected: HarnessKind) {
         let input = json!({"terms": ["x"], "harness": name});
         let call: AtuinThreadsSearchToolCall = serde_json::from_value(input).unwrap();

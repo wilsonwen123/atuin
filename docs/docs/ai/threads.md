@@ -15,7 +15,7 @@ off, and `atuin setup --only --no-threads` turns it off again.
 
 With `enabled = true` under `[threads]`, the Atuin daemon records the
 sessions of your AI coding agents (Claude Code, Codex, Copilot, Grok Build,
-Hermes Agent, Kiro, Mistral Vibe, opencode, Pi and Amp) as threads into the encrypted record
+Hermes Agent, Kimi Code, Kiro, Mistral Vibe, opencode, Pi and Amp) as threads into the encrypted record
 store, and syncs them like your history.
 `atuin threads` lists, shows, searches and follows them.
 
@@ -125,6 +125,39 @@ and Atuin says how many it cut. A shell command's result keeps its exit code.
 Atuin still holds the whole session. A session over 10,000 messages, or still over
 5 MiB with every tool output cut, isn't written, and Atuin says which limit
 it's over.
+
+### Kimi Code
+
+Every Kimi Code surface that runs on your machine keeps its sessions in one
+place: the `kimi` terminal UI, `kimi -p`, `kimi web` and the desktop app. Each
+session is a directory under `sessions/` in Kimi Code's home
+(`$KIMI_CODE_HOME`, else `~/.kimi-code`), and each agent of the session keeps
+its own event log there, `agents/<agent>/wire.jsonl`. Atuin captures a turn as
+Kimi Code writes it: each text and reasoning block, each tool call with its
+output, and each model call's token usage. A compaction's summary is kept as a
+message of its own. A turn that failed is kept with the error Kimi Code gave.
+
+When you undo a turn, the turn stays in the thread, as a branch the
+conversation left. A subagent is a thread of its own, a child of the session
+that spawned it, and its title is the agent profile it ran as (`explore`,
+`coder`). A fork that Kimi Code made names the session it was forked from, so
+it's grouped under that session. Atuin reads logs from Kimi Code 2.4.0. Kimi
+Code doesn't document its logs, so a newer Kimi Code may change what Atuin can
+read.
+
+`atuin resume` reopens a session with `kimi -S <id>`, in the directory the
+session worked in, since Kimi Code resumes a session only from there. A
+session open in Kimi Code holds a lock in `locks/sessions/` of Kimi Code's
+home, so Atuin knows which sessions are open.
+
+Kimi Code checks the sessions it loads against state that Atuin doesn't write,
+such as its session index. So Atuin never writes Kimi Code sessions. A Kimi
+Code thread can be continued in another agent, but Atuin can't restore one
+recorded on another machine, fork one, or continue another agent's session in
+Kimi Code.
+
+Kimi Code has no hooks that record the commands it runs, but its threads are
+captured all the same.
 
 ### Mistral Vibe
 

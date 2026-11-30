@@ -337,6 +337,7 @@ pub fn harness_badge(harness: HarnessKind) -> &'static str {
         HarnessKind::Kiro => "KI",
         HarnessKind::Hermes => "HE",
         HarnessKind::Vibe => "VI",
+        HarnessKind::Kimi => "KM",
         HarnessKind::Unknown => "??",
     }
 }
@@ -354,7 +355,7 @@ pub fn harness_arg(harness: HarnessKind) -> Option<&'static str> {
         HarnessKind::Kiro => Some("kiro"),
         HarnessKind::Hermes => Some("hermes"),
         HarnessKind::Vibe => Some("vibe"),
-        HarnessKind::Amp | HarnessKind::Unknown => None,
+        HarnessKind::Amp | HarnessKind::Kimi | HarnessKind::Unknown => None,
     }
 }
 
@@ -372,6 +373,7 @@ pub fn harness_label(harness: HarnessKind) -> &'static str {
         HarnessKind::Kiro => "Kiro",
         HarnessKind::Hermes => "Hermes Agent",
         HarnessKind::Vibe => "Mistral Vibe",
+        HarnessKind::Kimi => "Kimi Code",
         HarnessKind::Unknown => "unknown",
     }
 }

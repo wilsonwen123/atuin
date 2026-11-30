@@ -16,6 +16,8 @@ use crate::harnesstools::grok::Grok;
 use crate::harnesstools::grok::session::GrokSession;
 use crate::harnesstools::hermes::Hermes;
 use crate::harnesstools::hermes::session::HermesSession;
+use crate::harnesstools::kimi::Kimi;
+use crate::harnesstools::kimi::session::KimiSession;
 use crate::harnesstools::kiro::Kiro;
 use crate::harnesstools::kiro::session::KiroSession;
 use crate::harnesstools::opencode::Opencode;
@@ -34,6 +36,7 @@ pub const CODEX: AnyHarness = AnyHarness::Codex(Codex);
 pub const COPILOT: AnyHarness = AnyHarness::Copilot(Copilot);
 pub const GROK: AnyHarness = AnyHarness::Grok(Grok);
 pub const HERMES: AnyHarness = AnyHarness::Hermes(Hermes);
+pub const KIMI: AnyHarness = AnyHarness::Kimi(Kimi);
 pub const KIRO: AnyHarness = AnyHarness::Kiro(Kiro);
 pub const OPENCODE: AnyHarness = AnyHarness::Opencode(Opencode);
 pub const PI: AnyHarness = AnyHarness::Pi(Pi::PI);
@@ -96,6 +99,13 @@ pub async fn recorded(source: AnyHarness) -> RehydrateSession {
 async fn read(source: AnyHarness) -> RehydrateSession {
     match source {
         AnyHarness::Amp(_) => unreachable!("Amp keeps no transcript to read"),
+        AnyHarness::Kimi(_) => {
+            let id = "session_5c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
+            let path = fixture("kimi/wire.jsonl");
+            let session = KimiSession::open(SessionId::from(id.to_owned()), path, pool());
+            let lines: Vec<_> = session.read().try_collect().await.unwrap();
+            session_of(id, rows_of(&lines))
+        }
         AnyHarness::Vibe(_) => {
             let root = vibe::session::tests::fixture_root();
             let dir = root.join("unified").joined(vibe::session::tests::FIXTURE_ID);
@@ -226,7 +236,7 @@ fn assert_ids(target: AnyHarness, session: &RehydrateSession) {
     let id = &session.id;
     let uuid = |s: &str| Uuid::parse_str(s).is_ok();
     match target {
-        AnyHarness::Amp(_) => unreachable!("atuin writes no Amp threads"),
+        AnyHarness::Amp(_) | AnyHarness::Kimi(_) => unreachable!("atuin writes no such sessions"),
         // `YYYYMMDD_HHMMSS_<6 hex>`, as Hermes names a session it starts.
         AnyHarness::Hermes(_) => {
             let parts: Vec<&str> = id.split('_').collect();
@@ -260,7 +270,9 @@ fn assert_ids(target: AnyHarness, session: &RehydrateSession) {
         let id = m.source_id.as_str();
         assert!(seen.insert(id), "{id} is used twice");
         match target {
-            AnyHarness::Amp(_) => unreachable!("atuin writes no Amp threads"),
+            AnyHarness::Amp(_) | AnyHarness::Kimi(_) => {
+                unreachable!("atuin writes no such sessions")
+            }
             AnyHarness::Hermes(_) => {
                 assert!(id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit()), "{id}");
             }
@@ -381,7 +393,9 @@ fn assert_shape(target: AnyHarness, source: AnyHarness, original: &str, s: &Rehy
             continue;
         }
         let answered: Vec<String> = match target {
-            AnyHarness::Amp(_) => unreachable!("atuin writes no Amp threads"),
+            AnyHarness::Amp(_) | AnyHarness::Kimi(_) => {
+                unreachable!("atuin writes no such sessions")
+            }
             // A message of calls, then one of their results.
             AnyHarness::ClaudeCode(_) => ids(&rows[n + 1], true),
             // A message of calls, then a result each.
@@ -423,7 +437,8 @@ fn assert_shape(target: AnyHarness, source: AnyHarness, original: &str, s: &Rehy
 #[rstest]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_pair_continues_in_the_targets_shape(
-    #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIRO, OPENCODE, PI, VIBE)] source: AnyHarness,
+    #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIMI, KIRO, OPENCODE, PI, VIBE)]
+    source: AnyHarness,
     #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIRO, OPENCODE, PI, VIBE)] target: AnyHarness,
 ) {
     if source.name() == target.name() {
@@ -488,7 +503,7 @@ async fn written(target: AnyHarness, session: &RehydrateSession) -> Vec<Rehydrat
     let root = dir.path();
     let id = SessionId::from(session.id.clone());
     match target {
-        AnyHarness::Amp(_) => unreachable!("atuin writes no Amp threads"),
+        AnyHarness::Amp(_) | AnyHarness::Kimi(_) => unreachable!("atuin writes no such sessions"),
         // Vibe imports the folder atuin writes, and the reader takes the rows atuin wrote to it
         // for the imported session's (see `vibe::rehydrate`).
         AnyHarness::Vibe(_) => {
@@ -632,7 +647,8 @@ fn conversation(rows: &[RehydrateMessage]) -> Vec<(Role, String)> {
 #[rstest]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_target_reads_back_the_conversation_and_its_parent(
-    #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIRO, OPENCODE, PI, VIBE)] source: AnyHarness,
+    #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIMI, KIRO, OPENCODE, PI, VIBE)]
+    source: AnyHarness,
     #[values(CLAUDE, CODEX, COPILOT, GROK, HERMES, KIRO, OPENCODE, PI, VIBE)] target: AnyHarness,
 ) {
     if source.name() == target.name() {

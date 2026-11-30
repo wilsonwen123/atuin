@@ -1,0 +1,120 @@
+//! Integrations and utilities for interacting with Kimi Code (`kimi`).
+//!
+//! Every surface of Kimi Code that runs on this machine (the terminal UI, `kimi -p`, the desktop
+//! app and `kimi web`) keeps its sessions under one home, `$KIMI_CODE_HOME` (else
+//! `~/.kimi-code`): `sessions/<workspace>/<session>/agents/<agent>/wire.jsonl`, one append-only
+//! event log per agent of the session (see [`session`]).
+
+use std::path::PathBuf;
+
+use super::rehydrate::{RehydrateError, RehydrateSession, Rehydrated};
+use super::resume::{self, CwdRequirement, ResumeError, ResumePlan, ResumeTarget};
+use super::{Harness, InstallHookError};
+use crate::dirs::home_dir;
+use crate::env::var_nonempty;
+use crate::path::PathBufExt as _;
+
+pub mod session;
+
+/// Kimi Code's home directory: `$KIMI_CODE_HOME`, else `~/.kimi-code`.
+pub(crate) fn home() -> PathBuf {
+    var_nonempty("KIMI_CODE_HOME").map_or_else(|| home_dir().joined(".kimi-code"), PathBuf::from)
+}
+
+/// Where Kimi Code keeps its sessions: `<home>/sessions`.
+pub(crate) fn session_root() -> PathBuf {
+    home().joined("sessions")
+}
+
+/// Where Kimi Code keeps the lock of each open session: `<home>/locks/sessions`.
+pub(crate) fn lock_dir() -> PathBuf {
+    home().joined("locks").joined("sessions")
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Kimi;
+
+impl Harness for Kimi {
+    fn name(&self) -> &'static str {
+        "kimi"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "Kimi Code"
+    }
+
+    fn program(&self) -> &'static str {
+        "kimi"
+    }
+
+    fn home_vars(&self) -> &'static [&'static str] {
+        &["KIMI_CODE_HOME"]
+    }
+
+    fn alias_names(&self) -> &'static [&'static str] {
+        &["kimi-code"]
+    }
+
+    async fn install_hooks(&self) -> Result<PathBuf, InstallHookError> {
+        Err(InstallHookError::Unsupported)
+    }
+
+    async fn has_hooks(&self) -> Result<bool, InstallHookError> {
+        Ok(false)
+    }
+
+    async fn uninstall_hooks(&self) -> Result<bool, InstallHookError> {
+        Ok(false)
+    }
+
+    /// `kimi -S <id>`. Kimi Code refuses to resume a session from any directory but the one it
+    /// was created in.
+    fn resume_plan(&self, target: &ResumeTarget) -> Result<ResumePlan, ResumeError> {
+        let args = ["-S".to_owned(), target.id.clone()];
+        Ok(resume::plan(target, CwdRequirement::Required, self.program(), args))
+    }
+
+    async fn locate(&self, id: &str) -> Option<PathBuf> {
+        let (root, id) = (session_root(), id.to_owned());
+        resume::blocking(move || session::locate(&root, &id)).await
+    }
+
+    /// Kimi Code checks the sessions it loads against state atuin doesn't write (its session
+    /// index and the registry of its workspaces), so atuin writes none.
+    async fn rehydrate(&self, _session: &RehydrateSession) -> Result<Rehydrated, RehydrateError> {
+        Err(RehydrateError::Unsupported("Kimi Code"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+    use crate::harnesstools::AnyHarness;
+
+    #[rstest]
+    #[case("kimi")]
+    #[case("kimi-code")]
+    fn lookup_resolves_name_and_alias(#[case] name: &str) {
+        assert_eq!(AnyHarness::from_name(name).unwrap().name(), "kimi");
+    }
+
+    #[rstest]
+    fn resume_plan_requires_the_session_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = "session_c5d1cf19-eaa5-4705-ba59-cb2de2efc1eb";
+        let target = ResumeTarget::new(id).with_cwd(dir.path());
+        let plan = Kimi.resume_plan(&target).unwrap().prepare().unwrap();
+        assert_eq!(plan.program, "kimi");
+        assert_eq!(plan.args, ["-S", id]);
+        assert_eq!(plan.cwd.as_deref(), Some(dir.path()));
+        assert_eq!(plan.cwd_requirement, CwdRequirement::Required);
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn hooks_are_not_offered() {
+        assert!(matches!(Kimi.install_hooks().await, Err(InstallHookError::Unsupported)));
+    }
+}

@@ -192,6 +192,7 @@ impl AnyHarness {
             | Self::Copilot(_)
             | Self::Grok(_)
             | Self::Hermes(_)
+            | Self::Kimi(_)
             | Self::Kiro(_)
             | Self::Vibe(_) => None,
         }
@@ -730,6 +731,7 @@ mod tests {
     #[case::copilot("copilot", false)]
     #[case::grok("grok", false)]
     #[case::hermes("hermes", false)]
+    #[case::kimi("kimi", false)]
     #[case::kiro("kiro", false)]
     #[case::vibe("vibe", false)]
     fn only_the_harnesses_with_a_build_have_a_plugin(#[case] name: &str, #[case] has: bool) {
